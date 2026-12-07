@@ -1,5 +1,5 @@
 import mongoose from 'mongoose'
-import app from '../src/app.js'
+import app from '../../client/src/app.jsx'
 
 let connecting
 
