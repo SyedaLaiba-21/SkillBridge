@@ -4,6 +4,7 @@ import helmet from 'helmet'
 import morgan from 'morgan'
 
 import { allowedOrigins } from './config/env.js'
+import { ensureConnection } from './config/db.js'
 import { apiLimiter } from './middleware/rateLimiters.js'
 import { notFoundHandler, errorHandler } from './middleware/errorMiddleware.js'
 
@@ -21,7 +22,7 @@ import newsletterRoutes from './routes/newsletterRoutes.js'
 const app = express()
 
 // Needed so rate limiting sees the real client IP behind a proxy (Render, Railway, Nginx…).
-if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || 1)
+if (process.env.TRUST_PROXY || process.env.VERCEL) app.set('trust proxy', Number(process.env.TRUST_PROXY) || 1)
 
 app.use(helmet())
 app.use(cors({
@@ -33,6 +34,19 @@ app.use(cors({
 }))
 if (process.env.NODE_ENV !== 'test') app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'))
 app.use(express.json({ limit: '100kb' }))
+
+// Connect to MongoDB on demand (needed on serverless hosts where server.js never runs).
+if (process.env.NODE_ENV !== 'test') {
+  app.use('/api', async (_req, res, next) => {
+    try {
+      await ensureConnection()
+      next()
+    } catch (err) {
+      console.error('DB connection error:', err.message)
+      res.status(503).json({ message: 'Database connection failed. Please try again shortly.' })
+    }
+  })
+}
 
 app.use('/api', apiLimiter)
 
